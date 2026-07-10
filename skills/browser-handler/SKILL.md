@@ -149,16 +149,67 @@ playwright-cli -s=browser open --headed --persistent \
 
 ```bash
 playwright-cli -s=browser goto "https://example.com"
-playwright-cli -s=browser snapshot             # посмотреть DOM
-playwright-cli -s=browser screenshot           # показать пользователю на всякий случай
-playwright-cli -s=browser click e3             # клик по элементу
+playwright-cli -s=browser snapshot             # посмотреть структуру DOM
+playwright-cli -s=browser screenshot           # показать пользователю что на экране
+playwright-cli -s=browser click e3             # клик по элементу (ref из snapshot)
 playwright-cli -s=browser fill e5 "text"       # заполнить поле
 playwright-cli -s=browser type "text"          # напечатать
 playwright-cli -s=browser press Enter          # нажать клавишу
 playwright-cli -s=browser select e9 "option"   # выбрать из списка
 ```
 
-### 3. Каптча / блокировка / логин
+### 3. Поиск в Google / Яндекс
+
+Чтобы что-то найти — открой новую вкладку и делай GET-запрос к поисковику:
+
+```bash
+playwright-cli -s=browser tab-new "https://www.google.com/search?q=what+to+search"
+# или по-русски
+playwright-cli -s=browser tab-new "https://ya.ru/search?text=что+искать"
+```
+
+**Извлечение результатов поиска** — используй eval с селекторами:
+
+```bash
+# Заголовки результатов (h3 в Google)
+playwright-cli -s=browser eval \
+  "Array.from(document.querySelectorAll('h3')).map(h => h.innerText).join('\\n')"
+
+# Сниппеты (описания под ссылками)
+playwright-cli -s=browser eval \
+  "Array.from(document.querySelectorAll('.VwiC3b')).map(d => d.innerText).join('\\n---\\n')"
+
+# Заголовки + ссылки вместе
+playwright-cli -s=browser eval \
+  "Array.from(document.querySelectorAll('a')).filter(a => a.href && a.innerText).map(a => a.href + ' | ' + a.innerText).join('\\n')"
+```
+
+Не пытайся кликать по ссылкам в поисковой выдаче через ref — поисковики динамические. Используй `goto` на нужный URL.
+
+### 4. Извлечение данных со страницы (read page)
+
+Чтобы быстро понять что на странице — читай текст:
+
+```bash
+# Весь видимый текст (первые 2000 символов)
+playwright-cli -s=browser eval "document.body.innerText.substring(0, 2000)"
+
+# Заголовок страницы
+playwright-cli -s=browser eval "document.title"
+
+# Текущий URL
+playwright-cli -s=browser eval "window.location.href"
+
+# Конкретный элемент по селектору
+playwright-cli -s=browser eval \
+  "document.querySelector('h1')?.innerText"
+
+# Список элементов
+playwright-cli -s=browser eval \
+  "Array.from(document.querySelectorAll('.some-class')).map(el => el.innerText)"
+```
+
+### 5. Каптча / блокировка / логин
 
 Если сайт просит каптчу, блокирует запрос или требует логина:
 
@@ -172,16 +223,27 @@ playwright-cli -s=browser screenshot --filename=/tmp/captcha.png
 
 Если окно браузера не появилось на экране — скорее всего забыл флаг `--headed`. Закрой сессию и открой заново с `--headed`.
 
-### 4. Мульти-табы
+### 6. Мульти-табы
+
+Много вкладок — открывай новые, переключайся, закрывай:
 
 ```bash
-playwright-cli -s=browser tab-new "https://example.com/other"
+# Новая вкладка с URL
+playwright-cli -s=browser tab-new "https://example.com"
+
+# Список всех открытых вкладок
 playwright-cli -s=browser tab-list
+
+# Переключиться на вкладку 0 (индекс)
 playwright-cli -s=browser tab-select 0
+
+# Закрыть вкладку 2
 playwright-cli -s=browser tab-close 2
 ```
 
-### 5. Куки и storage
+Все вкладки живут в одной сессии `-s=browser`. Не закрывай сессию между переключениями.
+
+### 7. Куки и storage
 
 ```bash
 playwright-cli -s=browser cookie-list
@@ -192,14 +254,7 @@ playwright-cli -s=browser state-save auth.json
 playwright-cli -s=browser state-load auth.json
 ```
 
-### 6. Eval (JavaScript в консоли)
-
-```bash
-playwright-cli -s=browser eval "document.title"
-playwright-cli -s=browser eval "el => el.textContent" e5
-```
-
-### 7. Завершение
+### 8. Завершение
 
 **НЕ ЗАКРЫВАЙ браузер самостоятельно.** Никогда. Даже если кажется что сессия не нужна.
 
@@ -219,6 +274,19 @@ playwright-cli -s=browser close
 | «Скрапни URL / найди статью» | `human-search` | Каскад из 5 методов, авточтение |
 | «Открой сайт / покажи / заполни форму» | **browser-handler** | Ты видишь окно, решаешь каптчи сам |
 | «Сконвертируй / отредактируй файл» | `document-handler` | Routing table для всех форматов |
+
+---
+
+## Безопасность (НИКАКИХ секретов)
+
+**Категорически нельзя:**
+
+1. **Показывать пользователю** его email, username, пароли, куки, токены — в тексте ответа, в eval, в логах
+2. **Хардкодить** пути с именем пользователя. Используй `$HOME/.config/google-chrome` — никогда `/home/username/.config/...`
+3. **Выводить** содержимое `cookie-list` или `localstorage-get` в ответ пользователю — только если он сам явно попросит
+4. **Сохранять** скриншоты с видимыми credentials. Если на странице пароль/токен — обрежь скриншот или не показывай
+
+**Правило:** всё что может идентифицировать пользователя (email, логин, пути с именем) — не должно появляться в ответах агента.
 
 ---
 
