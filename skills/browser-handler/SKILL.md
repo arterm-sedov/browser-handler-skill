@@ -302,6 +302,104 @@ playwright-cli -s=browser state-load auth.json
 playwright-cli -s=browser close
 ```
 
+### 9. Скачивание файлов (download event)
+
+Многие сайты скачивают файл по клику (экспорт документов, генерация PDF, выгрузка отчётов). Playwright ловит это через download event — триггерится через `run-code`:
+
+```bash
+playwright-cli -s=browser run-code "async (page) => {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('<selector>').click()
+  ]);
+  const filename = download.suggestedFilename();
+  const savePath = '$HOME/Downloads/' + filename;
+  await download.saveAs(savePath);
+  return { filename, savePath };
+}"
+```
+
+Возвращает `{ filename, savePath }` — потом обработай файл соответствующим скиллом:
+- `.odt/.docx/.xlsx/.pptx` → `document-handler` → конкретный скилл
+- `.pdf` → `pdf`
+- Всё остальное → предложи пользователю или используй спец-инструмент
+
+### 10. Когда `click()` не срабатывает (SPA)
+
+**Признаки:** клик прошёл, в `run-code` посмотрел DOM — пусто. Или меню открылось у пользователя, а в DOM ничего нет (это значит другой инстанс React-tree).
+
+**Причины (почему Playwright click промахивается):**
+
+1. **Hover-trigger меню** — открывается по наведению, не по клику
+2. **Кастомный pointerdown handler** — React слушает `mousedown`/`pointerdown`, а стандартный `click` игнорирует
+3. **Анимация закрытия** — цепочка кликов рвётся из-за CSS-анимации
+4. **React Portal** — меню рендерится вне обычного tree, не находится через обычные селекторы
+
+**Стратегии по порядку (пробуй следующую, если предыдущая не сработала):**
+
+**A. Hover вместо click** (если меню hover-trigger):
+```bash
+playwright-cli -s=browser hover "text=<menu item name>"
+```
+
+**B. Playwright `run-code` с удержанием курсора** (имитация человека):
+```bash
+playwright-cli -s=browser run-code "async (page) => {
+  await page.locator('<hover-target>').hover();
+  await page.waitForTimeout(150);
+  await page.locator('<click-target>').click();
+}"
+```
+
+**C. Кастомные mouse events** (если SPA ловит mousedown):
+```bash
+playwright-cli -s=browser run-code "async (page) => {
+  await page.locator('<target>').dispatchEvent('mousedown');
+  await page.waitForTimeout(100);
+  await page.locator('<target>').dispatchEvent('mouseup');
+}"
+```
+
+**D. Через keyboard navigation** (если меню keyboard-accessible):
+```bash
+playwright-cli -s=browser run-code "async (page) => {
+  await page.locator('<trigger>').focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+}"
+```
+
+**E. Просить пользователя кликнуть самому** — последний резерв для SPA, где Playwright-манипуляции не срабатывают:
+> «Кликни сам в открытом окне, потом скажи что произошло — я подхвачу результат через download event / проверку DOM / новое окно».
+
+### 11. Подменю (nested menus)
+
+Когда пункт меню показывает вложенное подменю (напр. «Экспорт → PDF/DOCX/ODT»), это почти всегда **hover-trigger**:
+
+```bash
+# Открыть родительское меню
+playwright-cli -s=browser click "<trigger>"
+
+# Hover вместо click на пункт с подменю
+playwright-cli -s=browser hover "text=<item with submenu>"
+
+# Подождать пока подменю появится
+playwright-cli -s=browser eval "document.querySelector('[role=menu][data-level=2], .submenu, [aria-expanded=true]')?.innerText"
+
+# Hover (не click!) на пункт подменю
+playwright-cli -s=browser hover "text=<submenu item>"
+
+# Если надо реально кликнуть:
+playwright-cli -s=browser click "text=<submenu item>"
+```
+
+Полезный диагностический приём — искать роль menu на нескольких уровнях:
+```bash
+# Сколько уровней menu сейчас открыто
+playwright-cli -s=browser eval "document.querySelectorAll('[role=menu]').length"
+```
+
 ---
 
 ## Связь с другими скиллами
@@ -332,6 +430,8 @@ playwright-cli -s=browser close
 
 - **СНАЧАЛА спроси — потом делай.** Никогда не открывай браузер без согласования с пользователем.
 - **НЕ ЗАКРЫВАЙ браузер.** Ни между командами, ни между ответами. Сессия `-s=browser` живёт, пока пользователь не скажет «хватит».
+- **Для SPA пробуй hover в первую очередь** — почти все подменю открываются по наведению. Если меню не появляется через `click()`, пробуй `hover`. Крайний случай — попросить пользователя кликнуть самому.
+- **Скачиваемые файлы** подхватывай через `download` event в `run-code`. Прямой click на ссылку в SPA часто инициирует download неявно.
 - **Проверяй сессию** перед открытием новой: `playwright-cli -s=browser tab-list`. Если жива — используй.
 - **`--headed` обязателен** если пользователь должен видеть окно. Без него Chrome headless — окна не будет.
 - **Не игнорируй** каптчи и блокировки — покажи скриншот, попроси решить в окне, жди.
