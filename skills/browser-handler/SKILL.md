@@ -152,10 +152,32 @@ playwright-cli -s=browser goto "https://example.com"
 playwright-cli -s=browser snapshot             # посмотреть структуру DOM
 playwright-cli -s=browser screenshot           # показать пользователю что на экране
 playwright-cli -s=browser click e3             # клик по элементу (ref из snapshot)
-playwright-cli -s=browser fill e5 "text"       # заполнить поле
-playwright-cli -s=browser type "text"          # напечатать
+playwright-cli -s=browser dblclick e7          # двойной клик
+playwright-cli -s=browser hover e9             # наведение мыши
+playwright-cli -s=browser fill e5 "text"       # заполнить поле (заменяет всё)
+playwright-cli -s=browser type "text"          # допечатать текст в текущий элемент
 playwright-cli -s=browser press Enter          # нажать клавишу
-playwright-cli -s=browser select e9 "option"   # выбрать из списка
+playwright-cli -s=browser select e9 "option"   # выбрать из выпадающего списка
+playwright-cli -s=browser check e12            # отметить чекбокс
+playwright-cli -s=browser uncheck e12          # снять чекбокс
+```
+
+**Работа с формами — пошагово:**
+
+1. `snapshot` — найти ref элемента (поле ввода, кнопка, список)
+2. `fill ref "текст"` — ввести данные (очищает поле перед вводом)
+3. `type "текст"` — если нужно дописать к уже введённому
+4. `press Enter` — отправить форму
+5. `click ref` — нажать кнопку отправки если нет Enter
+
+**Mouse API** (для сложных сценариев):
+
+```bash
+playwright-cli -s=browser mousemove 150 300    # переместить мышь
+playwright-cli -s=browser mousedown            # зажать кнопку
+playwright-cli -s=browser mouseup              # отпустить кнопку
+playwright-cli -s=browser mousewheel 0 100     # прокрутить
+playwright-cli -s=browser drag e2 e8           # перетащить элемент
 ```
 
 ### 3. Поиск в Google / Яндекс
@@ -207,7 +229,23 @@ playwright-cli -s=browser eval \
 # Список элементов
 playwright-cli -s=browser eval \
   "Array.from(document.querySelectorAll('.some-class')).map(el => el.innerText)"
+
+# Все инпуты на странице (названия, типы, placeholder)
+playwright-cli -s=browser eval \
+  "Array.from(document.querySelectorAll('input, select, textarea')).map(el => (el.placeholder || el.name || el.id) + ' | type=' + (el.type || el.tagName)).join('\\n')"
+
+# Все ссылки с URL
+playwright-cli -s=browser eval \
+  "Array.from(document.querySelectorAll('a[href]')).map(a => a.href + ' | ' + a.innerText.trim()).filter(x => x).join('\\n')"
 ```
+
+**Загрузка файла** (когда нужно прикрепить файл к форме):
+
+```bash
+playwright-cli -s=browser upload /path/to/file.pdf
+```
+
+Ref для upload ищется по `input[type=file]` или по области drag&drop.
 
 ### 5. Каптча / блокировка / логин
 
