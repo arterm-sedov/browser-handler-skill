@@ -32,7 +32,7 @@ compatibility: playwright-cli (npx @playwright/cli), Chrome browser
 ### 1. Открыть браузер
 
 ```bash
-playwright-cli -s=browser open --persistent \
+playwright-cli -s=browser open --headed --persistent \
   --profile=$HOME/.config/google-chrome/Default
 ```
 
