@@ -400,6 +400,44 @@ playwright-cli -s=browser click "text=<submenu item>"
 playwright-cli -s=browser eval "document.querySelectorAll('[role=menu]').length"
 ```
 
+### 12. Cross‑origin iframe (ограничение)
+
+Если контент внутри `<iframe>` с другого домена — Playwright не может:
+- читать/изменять DOM внутри фрейма (блокировка same-origin)
+- слушать download-события, инициированные внутри фрейма
+- `.click()`, `.fill()` и другие команды во фрейм не работают
+
+**Признак:** snapshot показывает `<iframe>`, но внутри пусто.
+
+**Стратегии обхода:**
+
+**A. Если известен конечный URL файла** — открой напрямую:
+```bash
+playwright-cli -s=browser tab-new "https://example.com/file.pdf"
+```
+
+**B. Если URL формируется через API** — мониторь сетевые запросы:
+```bash
+playwright-cli -s=browser run-code "async (page) => {
+  const urls = [];
+  page.on('response', r => {
+    if (r.url().includes('download')) urls.push(r.url());
+  });
+  await page.waitForTimeout(5000);
+  return urls;
+}"
+```
+
+**C. Попросить пользователя** скопировать ссылку на файл из iframe — получишь URL вручную.
+
+**D. Если iframe same-origin** (редко) — используй `frameLocator`:
+```bash
+playwright-cli -s=browser run-code "async (page) => {
+  const frame = page.frameLocator('iframe');
+  await frame.getByText('Download').click();
+}"
+```
+
 ---
 
 ## Связь с другими скиллами
