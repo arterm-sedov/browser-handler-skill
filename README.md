@@ -1,31 +1,27 @@
-# browser-handler-skill
+# browser-handler Skill
 
-Interactive browser control skill for [opencode](https://opencode.ai) — opens a **headed** Chrome window with your **personal profile** so you can see and participate in browser sessions.
+Interactive browser automation for AI coding agents. Opens your real Chrome with your personal profile, headed (visible window), and keeps it open — you see everything, solve captchas, and log in yourself.
 
-## What it does
+## How it works
 
-- Opens Chrome headed with a persistent profile (cookies, autologin, extensions)
-- Navigates, clicks, fills forms, takes screenshots
-- Pauses for human input when captchas or login blocks appear
-- Keeps the browser alive across turns — close only on explicit command
-- Delegates automated search/scraping to `web-search` / `human-search` skills
+1. **Open** Chrome headed with your persistent profile
+2. **Navigate** / click / fill / screenshot
+3. **Captcha or block?** — asks you to solve it in the open window
+4. **Keep alive** — browser stays open between turns
+5. **Close** only when you say "хватит"/"close"
 
-## Requirements
+## Installation
 
-- opencode
-- [playwright-cli](https://github.com/anomalyco/playwright-cli) installed and in `$PATH`
-- Google Chrome (or Chromium)
-- `~/.agents/skills/browser-handler` symlinked to `skills/browser-handler`
+```bash
+# With skills CLI
+npx skills add arterm-sedov/browser-handler-skill --skill browser-handler
 
-## Usage
-
-```
-playwright-cli -s=browser open --persistent --profile=$HOME/.config/google-chrome/Default
-playwright-cli -s=browser goto https://example.com
-playwright-cli -s=browser screenshot
-playwright-cli -s=browser close
+# Or manually
+ln -sf $PWD/skills/browser-handler ~/.agents/skills/browser-handler
 ```
 
-## License
+## Related skills
 
-MIT
+- [web-search-skill](https://github.com/arterm-sedov/web-search-skill) — automated multi-source research
+- [human-search-skill](https://github.com/arterm-sedov/human-search-skill) — cascaded search/scraping
+- [document-handler-skill](https://github.com/arterm-sedov/document-handler-skill) — meta-skill routing files and URLs
