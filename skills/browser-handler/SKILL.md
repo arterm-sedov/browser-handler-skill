@@ -13,275 +13,272 @@ compatibility: playwright-cli (npx @playwright/cli), Chrome browser
 
 # browser-handler
 
-**Интерактивный браузер — ты видишь окно, решаешь каптчи, логинишься.**
+**Interactive browser — user sees the window, solves captchas, logs in.**
 
-Этот скилл для задач, где нужен **реальный браузер с твоим профилем**, а не автоматический поиск:
-- «открой сайт, покажи что там»
-- «заполни форму / нажми кнопку»
-- «проверь что отображается на странице»
-- «залогинься в сервис» (ты вводишь пароль в открытом окне)
+This skill is for tasks that need a **real browser with the user's profile**, not automated search:
+- "open this URL, show me what's there"
+- "fill this form / click that button"
+- "check what's displayed on this page"
+- "log into a service" (user types password in the open window)
 
-Для **автоматического поиска и скрапинга** без твоего участия используй:
-- `web-search` — многоканальное исследование (параллельные сабагенты, persistence, синтез)
-- `human-search` — каскадный скрапинг (5 методов, авточтение)
+For **fully automated search and scraping** without user participation use:
+- `web-search` — multi-channel research (parallel subagents, persistence, synthesis)
+- `human-search` — cascaded scraping (5 tiers, auto-repair)
 
 ---
 
-## ⚠️ Жёсткие правила (нарушать нельзя)
+## Hard rules (must not break)
 
-### Правило 1: СНАЧАЛА спроси — потом делай
+### Rule 1: ASK FIRST — then act
 
-Перед ЛЮБЫМ открытием браузера **остановись и спроси пользователя** что он хочет:
-- «Открыть с полным профилем? (закладки, расширения — но надо закрыть Chrome)»
-- «Или с Default-профилем? (работает без закрытия Chrome, но без закладок)»
-- «В видимом окне (headed) или невидимом (headless)?»
+Before ANY browser open, **stop and ask the user** what they want:
+- "Open with full profile? (bookmarks, extensions — requires closing Chrome)"
+- "Or with Default profile? (works without closing Chrome, but no bookmarks)"
+- "Visible window (headed) or invisible (headless)?"
 
-Не угадывай. Не тыкай наугад. Спроси.
+Do not guess. Do not try to outsmart. Ask.
 
-### Правило 2: НЕ закрывай браузер
+### Rule 2: DO NOT close the browser
 
-После того как браузер открыт — **НИ В КОЕМ СЛУЧАЕ НЕ ЗАКРЫВАЙ ЕГО**.
+Once the browser is open, **NEVER, UNDER ANY CIRCUMSTANCES, CLOSE IT**.
 
-- Не закрывай между командами
-- Не закрывай между ответами
-- Не закрывай когда пользователь говорит «открой ссылку» — открой в новой вкладке
-- Не закрывай если пользователь залогинился — ты сломал ему сессию
+- Do not close between commands
+- Do not close between replies
+- Do not close when the user says "open this URL" — open a new tab instead
+- Do not close if the user just logged in — you break their session
 
-Закрывай ТОЛЬКО когда пользователь САМ сказал: «хватит», «close», «закрой», «всё».
+Close ONLY when the user explicitly says: "enough", "close", "stop", "done".
 
-### Правило 3: Сессия живёт между твоими ответами
+### Rule 3: Session lives across agent turns
 
-Браузер открывается с `-s=browser` — это именованная сессия. Она сохраняется между ответами агента. Не создавай новую сессию если старая ещё жива. Проверяй:
+The browser opens with `-s=browser` — a named session. It persists between agent replies. Do not create a new session if the old one is still alive. Check:
 
 ```bash
 playwright-cli -s=browser tab-list
 ```
 
-Если команда выполняется — сессия жива, используй её.
+If the command succeeds, the session is alive — reuse it.
 
 ---
 
-## Выбор режима: что спросить у пользователя
+## Mode selection: what to ask the user
 
-Перед открытием браузера остановись и спроси пользователя:
+Before opening the browser, stop and ask the user:
 
-1. **Какой профиль использовать?**
-   - Дефолтный Chrome (`~/.config/google-chrome`) — все закладки, расширения, история. Требует закрыть Chrome если он запущен.
-   - Профиль `Default` (`~/.config/google-chrome/Default`) — работает параллельно с уже запущенным Chrome, но без закладок и расширений.
+1. **Which profile?**
+   - Default Chrome (`~/.config/google-chrome`) — full bookmarks, extensions, history. Requires closing Chrome if it's running.
+   - `Default` profile (`~/.config/google-chrome/Default`) — works alongside running Chrome, but no bookmarks or extensions.
 
-2. **Chrome уже запущен?**
-   - Если да → playwright не сможет открыть ещё один экземпляр с тем же профилем. Варианты:
-     - **А)** Пользователь закрывает Chrome → открываю с полным профилем
-     - **Б)** Просто открываю с `--profile=.../Default` (без закладок, но быстро)
-     - **В)** Пользователь перезапускает Chrome с remote debugging и я подключаюсь
+2. **Is Chrome already running?**
+   - If yes → playwright cannot open another instance with the same profile. Options:
+     - **A)** User closes Chrome → open with full profile
+     - **B)** Open with `--profile=.../Default` (no bookmarks, but fast)
+     - **C)** User restarts Chrome with remote debugging, agent attaches
 
-3. **Режим отображения?**
-   - `--headed` (видимое окно) — нужно для логина, каптч, просмотра сайтов
-   - без `--headed` (headless) — только если пользователю не нужно видеть окно
+3. **Display mode?**
+   - `--headed` (visible window) — required for login, captchas, site viewing
+   - without `--headed` (headless) — only if user doesn't need to see the window
 
 ---
 
-## Сценарии открытия
+## Open scenarios
 
-### Сценарий А: Chrome закрыт — открыть с полным профилем (рекомендуемый)
+### Scenario A: Chrome closed — open with full profile (recommended)
 
-Используется, когда пользователь готов закрыть Chrome или Chrome ещё не запущен.
+Use when the user is willing to close Chrome or Chrome isn't running yet.
 
 ```bash
 playwright-cli -s=browser open --headed --persistent \
   --profile=$HOME/.config/google-chrome
 ```
 
-**Что будет:** откроется обычное окно Chrome со всеми закладками, расширениями, автологином и историей — как будто пользователь сам его открыл.
+**What happens:** a normal Chrome window opens with all bookmarks, extensions, saved logins, and history — as if the user opened it themselves.
 
-**Когда использовать:** по умолчанию, если Chrome не занят.
+**When to use:** default, if Chrome is not busy.
 
 ---
 
-### Сценарий Б: Chrome уже запущен — использовать `Default` (без закладок)
+### Scenario B: Chrome is busy — use `Default` (no bookmarks)
 
-Если пользователь не хочет закрывать свой Chrome.
+Use when the user doesn't want to close their running Chrome.
 
 ```bash
 playwright-cli -s=browser open --headed --persistent \
   --profile=$HOME/.config/google-chrome/Default
 ```
 
-**Что будет:** откроется отдельное окно Chrome с тем же профилем (куки, сессии), но без расширений и закладок (playwright создаёт свою сессию внутри папки Default, а Chromium блокирует общие файлы). Куки авторизации подтянутся, так что логин не потребуется.
+**What happens:** a separate Chrome window opens with the same profile cookies/sessions but without extensions and bookmarks (playwright creates its own session inside the Default directory, and Chromium locks shared files). Auth cookies carry over, so re-login is usually not needed.
 
-**Когда использовать:** Chrome уже занят, пользователь не хочет его закрывать.
+**When to use:** Chrome is already running, user won't close it.
 
 ---
 
-### Сценарий В: Attach к запущенному Chrome через CDP
+### Scenario C: Attach to running Chrome via CDP
 
-Если Chrome уже запущен с remote debugging, можно управлять им напрямую.
+If Chrome is already running with remote debugging, control it directly.
 
 ```bash
-# Запуск Chrome с remote debugging (делает пользователь):
+# User starts Chrome with remote debugging:
 google-chrome --remote-debugging-port=9222
 
-# Подключение (делаю я):
+# Agent attaches:
 playwright-cli attach --cdp=http://localhost:9222
 ```
 
-**Когда использовать:** пользователь готов перезапустить Chrome с флагом `--remote-debugging-port=9222`. Даёт полный доступ к его окну, закладкам и расширениям.
+**When to use:** user is willing to restart Chrome with `--remote-debugging-port=9222`. Gives full access to their window, bookmarks, and extensions.
 
 ---
 
 ## Core workflow
 
-### 1. Открыть браузер
+### 1. Open browser
 
-Выбери сценарий A, Б или В (спроси пользователя). По умолчанию:
+Pick scenario A, B, or C (ask the user). Default:
 
 ```bash
 playwright-cli -s=browser open --headed --persistent \
   --profile=$HOME/.config/google-chrome
 ```
 
-- `--headed` — **обязательно** для headed mode (видимое окно). Без него Chrome откроется headless, и пользователь ничего не увидит.
-- `--persistent` — сохраняет куки, сессии, автологин между сеансами
-- `-s=browser` — именованная сессия (живёт, пока не закроешь)
-- **НЕ закрывай браузер между шагами**
+- `--headed` — **mandatory** for headed mode (visible window). Without it, Chrome opens headless — no window appears.
+- `--persistent` — preserves cookies, sessions, saved logins between sessions
+- `-s=browser` — named session (lives until closed)
+- **DO NOT close the browser between steps**
 
-### 2. Навигация и взаимодействие
+### 2. Navigation and interaction
 
 ```bash
 playwright-cli -s=browser goto "https://example.com"
-playwright-cli -s=browser snapshot             # посмотреть структуру DOM
-playwright-cli -s=browser screenshot           # показать пользователю что на экране
-playwright-cli -s=browser click e3             # клик по элементу (ref из snapshot)
-playwright-cli -s=browser dblclick e7          # двойной клик
-playwright-cli -s=browser hover e9             # наведение мыши
-playwright-cli -s=browser fill e5 "text"       # заполнить поле (заменяет всё)
-playwright-cli -s=browser type "text"          # допечатать текст в текущий элемент
-playwright-cli -s=browser press Enter          # нажать клавишу
-playwright-cli -s=browser select e9 "option"   # выбрать из выпадающего списка
-playwright-cli -s=browser check e12            # отметить чекбокс
-playwright-cli -s=browser uncheck e12          # снять чекбокс
+playwright-cli -s=browser snapshot             # inspect DOM structure
+playwright-cli -s=browser screenshot           # show the user what's on screen
+playwright-cli -s=browser click e3             # click element (ref from snapshot)
+playwright-cli -s=browser dblclick e7          # double click
+playwright-cli -s=browser hover e9             # mouse hover
+playwright-cli -s=browser fill e5 "text"       # fill field (replaces all content)
+playwright-cli -s=browser type "text"          # append text to current element
+playwright-cli -s=browser press Enter          # press a key
+playwright-cli -s=browser select e9 "option"   # select from dropdown
+playwright-cli -s=browser check e12            # check a checkbox
+playwright-cli -s=browser uncheck e12          # uncheck a checkbox
 ```
 
-**Работа с формами — пошагово:**
+**Form workflow step by step:**
 
-1. `snapshot` — найти ref элемента (поле ввода, кнопка, список)
-2. `fill ref "текст"` — ввести данные (очищает поле перед вводом)
-3. `type "текст"` — если нужно дописать к уже введённому
-4. `press Enter` — отправить форму
-5. `click ref` — нажать кнопку отправки если нет Enter
+1. `snapshot` — find ref of target element (input, button, list)
+2. `fill ref "text"` — enter data (clears field first)
+3. `type "text"` — append to already entered text
+4. `press Enter` — submit the form
+5. `click ref` — click submit button if Enter doesn't work
 
-**Mouse API** (для сложных сценариев):
+**Mouse API** (for complex scenarios):
 
 ```bash
-playwright-cli -s=browser mousemove 150 300    # переместить мышь
-playwright-cli -s=browser mousedown            # зажать кнопку
-playwright-cli -s=browser mouseup              # отпустить кнопку
-playwright-cli -s=browser mousewheel 0 100     # прокрутить
-playwright-cli -s=browser drag e2 e8           # перетащить элемент
+playwright-cli -s=browser mousemove 150 300    # move mouse to absolute coords
+playwright-cli -s=browser mousedown            # press mouse button
+playwright-cli -s=browser mouseup              # release mouse button
+playwright-cli -s=browser mousewheel 0 100     # scroll
+playwright-cli -s=browser drag e2 e8           # drag and drop
 ```
 
-### 3. Поиск в Google / Яндекс
+### 3. Search (Google / Yandex / others)
 
-Чтобы что-то найти — открой новую вкладку и делай GET-запрос к поисковику:
+To find something, open a new tab and do a GET request to the search engine:
 
 ```bash
 playwright-cli -s=browser tab-new "https://www.google.com/search?q=what+to+search"
-# или по-русски
-playwright-cli -s=browser tab-new "https://ya.ru/search?text=что+искать"
+playwright-cli -s=browser tab-new "https://ya.ru/search?text=what+to+search"
 ```
 
-**Извлечение результатов поиска** — используй eval с селекторами:
+**Extracting search results** — use eval with selectors:
 
 ```bash
-# Заголовки результатов (h3 в Google)
+# Result titles (h3 in Google)
 playwright-cli -s=browser eval \
   "Array.from(document.querySelectorAll('h3')).map(h => h.innerText).join('\\n')"
 
-# Сниппеты (описания под ссылками)
+# Result snippets (descriptions under links)
 playwright-cli -s=browser eval \
   "Array.from(document.querySelectorAll('.VwiC3b')).map(d => d.innerText).join('\\n---\\n')"
 
-# Заголовки + ссылки вместе
+# Titles + URLs together
 playwright-cli -s=browser eval \
   "Array.from(document.querySelectorAll('a')).filter(a => a.href && a.innerText).map(a => a.href + ' | ' + a.innerText).join('\\n')"
 ```
 
-Не пытайся кликать по ссылкам в поисковой выдаче через ref — поисковики динамические. Используй `goto` на нужный URL.
+Do not try to click links in search results via ref — search engines are dynamic. Use `goto` on the target URL.
 
-### 4. Извлечение данных со страницы (read page)
+### 4. Extract page data
 
-Чтобы быстро понять что на странице — читай текст:
+To quickly understand what's on a page, read the text:
 
 ```bash
-# Весь видимый текст (первые 2000 символов)
+# All visible text (first 2000 chars)
 playwright-cli -s=browser eval "document.body.innerText.substring(0, 2000)"
 
-# Заголовок страницы
+# Page title
 playwright-cli -s=browser eval "document.title"
 
-# Текущий URL
+# Current URL
 playwright-cli -s=browser eval "window.location.href"
 
-# Конкретный элемент по селектору
+# Specific element by selector
 playwright-cli -s=browser eval \
   "document.querySelector('h1')?.innerText"
 
-# Список элементов
+# List of elements
 playwright-cli -s=browser eval \
   "Array.from(document.querySelectorAll('.some-class')).map(el => el.innerText)"
 
-# Все инпуты на странице (названия, типы, placeholder)
+# All inputs on the page (names, types, placeholders)
 playwright-cli -s=browser eval \
   "Array.from(document.querySelectorAll('input, select, textarea')).map(el => (el.placeholder || el.name || el.id) + ' | type=' + (el.type || el.tagName)).join('\\n')"
 
-# Все ссылки с URL
+# All links with URLs
 playwright-cli -s=browser eval \
   "Array.from(document.querySelectorAll('a[href]')).map(a => a.href + ' | ' + a.innerText.trim()).filter(x => x).join('\\n')"
 ```
 
-**Загрузка файла** (когда нужно прикрепить файл к форме):
+**File upload** (attach a file to a form):
 
 ```bash
 playwright-cli -s=browser upload /path/to/file.pdf
 ```
 
-Ref для upload ищется по `input[type=file]` или по области drag&drop.
+Ref for upload targets `input[type=file]` or drag-and-drop zones.
 
-### 5. Каптча / блокировка / логин
+### 5. Captcha / block / login
 
-Если сайт просит каптчу, блокирует запрос или требует логина:
+If a site asks for a captcha, blocks requests, or requires login:
 
 ```bash
 playwright-cli -s=browser screenshot --filename=/tmp/captcha.png
 ```
 
-Покажи пользователю скриншот и скажи: **«Решите каптчу / войдите в аккаунт в открытом окне браузера, я подожду»**.
+Show the screenshot to the user: **"Please solve the captcha / log in the open browser window — I'll wait."**.
 
-Не пытайся решать каптчу автоматически. Не закрывай браузер. Жди, пока пользователь скажет «готово».
+Do not attempt to solve captchas automatically. Do not close the browser. Wait until the user says "done".
 
-Если окно браузера не появилось на экране — скорее всего забыл флаг `--headed`. Закрой сессию и открой заново с `--headed`.
+If the browser window didn't appear on screen, you likely forgot the `--headed` flag. Close the session and reopen with `--headed`.
 
-### 6. Мульти-табы
-
-Много вкладок — открывай новые, переключайся, закрывай:
+### 6. Multi-tab
 
 ```bash
-# Новая вкладка с URL
+# New tab with URL
 playwright-cli -s=browser tab-new "https://example.com"
 
-# Список всех открытых вкладок
+# List all open tabs
 playwright-cli -s=browser tab-list
 
-# Переключиться на вкладку 0 (индекс)
+# Switch to tab 0 (by index)
 playwright-cli -s=browser tab-select 0
 
-# Закрыть вкладку 2
+# Close tab 2
 playwright-cli -s=browser tab-close 2
 ```
 
-Все вкладки живут в одной сессии `-s=browser`. Не закрывай сессию между переключениями.
+All tabs live in the same `-s=browser` session. Do not close the session between switches.
 
-### 7. Куки и storage
+### 7. Cookies and storage
 
 ```bash
 playwright-cli -s=browser cookie-list
@@ -292,19 +289,19 @@ playwright-cli -s=browser state-save auth.json
 playwright-cli -s=browser state-load auth.json
 ```
 
-### 8. Завершение
+### 8. Shutdown
 
-**НЕ ЗАКРЫВАЙ браузер самостоятельно.** Никогда. Даже если кажется что сессия не нужна.
+**DO NOT close the browser yourself.** Ever. Even if you think the session is no longer needed.
 
-Закрывай ТОЛЬКО когда пользователь явно сказал: «хватит», «close», «закрой», «всё», «выключи».
+Close ONLY when the user explicitly says: "enough", "close", "stop", "done".
 
 ```bash
 playwright-cli -s=browser close
 ```
 
-### 9. Скачивание файлов (download event)
+### 9. File download (download event)
 
-Многие сайты скачивают файл по клику (экспорт документов, генерация PDF, выгрузка отчётов). Playwright ловит это через download event — триггерится через `run-code`:
+Many sites download a file on click (document export, PDF generation, report download). Playwright catches this via the download event — trigger it with `run-code`:
 
 ```bash
 playwright-cli -s=browser run-code "async (page) => {
@@ -319,30 +316,30 @@ playwright-cli -s=browser run-code "async (page) => {
 }"
 ```
 
-Возвращает `{ filename, savePath }` — потом обработай файл соответствующим скиллом:
-- `.odt/.docx/.xlsx/.pptx` → `document-handler` → конкретный скилл
+Returns `{ filename, savePath }` — then process the file with the appropriate skill:
+- `.odt/.docx/.xlsx/.pptx` → `document-handler` → specific skill
 - `.pdf` → `pdf`
-- Всё остальное → предложи пользователю или используй спец-инструмент
+- Everything else → ask the user or use a specialized tool
 
-### 10. Когда `click()` не срабатывает (SPA)
+### 10. When `click()` fails (SPA)
 
-**Признаки:** клик прошёл, в `run-code` посмотрел DOM — пусто. Или меню открылось у пользователя, а в DOM ничего нет (это значит другой инстанс React-tree).
+**Symptoms:** click went through, but `run-code` DOM check shows nothing. Or the user says the menu is open but the agent's DOM queries return empty (different React tree instance).
 
-**Причины (почему Playwright click промахивается):**
+**Why Playwright click may miss:**
 
-1. **Hover-trigger меню** — открывается по наведению, не по клику
-2. **Кастомный pointerdown handler** — React слушает `mousedown`/`pointerdown`, а стандартный `click` игнорирует
-3. **Анимация закрытия** — цепочка кликов рвётся из-за CSS-анимации
-4. **React Portal** — меню рендерится вне обычного tree, не находится через обычные селекторы
+1. **Hover-trigger menu** — opens on hover, not click
+2. **Custom pointerdown handler** — React listens for `mousedown`/`pointerdown`, ignores standard `click`
+3. **Close animation** — click chain breaks due to CSS animation
+4. **React Portal** — menu renders outside the normal DOM tree, not found by regular selectors
 
-**Стратегии по порядку (пробуй следующую, если предыдущая не сработала):**
+**Strategies in order (try next if previous didn't work):**
 
-**A. Hover вместо click** (если меню hover-trigger):
+**A. Hover instead of click** (if menu is hover-trigger):
 ```bash
 playwright-cli -s=browser hover "text=<menu item name>"
 ```
 
-**B. Playwright `run-code` с удержанием курсора** (имитация человека):
+**B. `run-code` with cursor hold** (mimics a human):
 ```bash
 playwright-cli -s=browser run-code "async (page) => {
   await page.locator('<hover-target>').hover();
@@ -351,7 +348,7 @@ playwright-cli -s=browser run-code "async (page) => {
 }"
 ```
 
-**C. Кастомные mouse events** (если SPA ловит mousedown):
+**C. Custom mouse events** (if SPA listens for mousedown):
 ```bash
 playwright-cli -s=browser run-code "async (page) => {
   await page.locator('<target>').dispatchEvent('mousedown');
@@ -360,7 +357,7 @@ playwright-cli -s=browser run-code "async (page) => {
 }"
 ```
 
-**D. Через keyboard navigation** (если меню keyboard-accessible):
+**D. Keyboard navigation** (if menu is keyboard-accessible):
 ```bash
 playwright-cli -s=browser run-code "async (page) => {
   await page.locator('<trigger>').focus();
@@ -370,53 +367,53 @@ playwright-cli -s=browser run-code "async (page) => {
 }"
 ```
 
-**E. Просить пользователя кликнуть самому** — последний резерв для SPA, где Playwright-манипуляции не срабатывают:
-> «Кликни сам в открытом окне, потом скажи что произошло — я подхвачу результат через download event / проверку DOM / новое окно».
+**E. Ask the user to click** — last resort for SPA where Playwright manipulations fail:
+> "Please click it yourself in the open browser window, then tell me what happened — I'll catch the result via download event / DOM check / new tab."
 
-### 11. Подменю (nested menus)
+### 11. Nested menus (submenus)
 
-Когда пункт меню показывает вложенное подменю (напр. «Экспорт → PDF/DOCX/ODT»), это почти всегда **hover-trigger**:
+When a menu item shows a nested submenu (e.g. "Export → PDF/DOCX/ODT"), it is almost always **hover-trigger**:
 
 ```bash
-# Открыть родительское меню
+# Open parent menu
 playwright-cli -s=browser click "<trigger>"
 
-# Hover вместо click на пункт с подменю
+# Hover (not click!) on the item that has a submenu
 playwright-cli -s=browser hover "text=<item with submenu>"
 
-# Подождать пока подменю появится
+# Wait for submenu to appear
 playwright-cli -s=browser eval "document.querySelector('[role=menu][data-level=2], .submenu, [aria-expanded=true]')?.innerText"
 
-# Hover (не click!) на пункт подменю
+# Hover (not click!) on the submenu item
 playwright-cli -s=browser hover "text=<submenu item>"
 
-# Если надо реально кликнуть:
+# If you actually need to click:
 playwright-cli -s=browser click "text=<submenu item>"
 ```
 
-Полезный диагностический приём — искать роль menu на нескольких уровнях:
+Useful diagnostic — count menu levels:
 ```bash
-# Сколько уровней menu сейчас открыто
+# How many menu levels are currently open
 playwright-cli -s=browser eval "document.querySelectorAll('[role=menu]').length"
 ```
 
-### 12. Cross‑origin iframe (ограничение)
+### 12. Cross-origin iframe (limitation)
 
-Если контент внутри `<iframe>` с другого домена — Playwright не может:
-- читать/изменять DOM внутри фрейма (блокировка same-origin)
-- слушать download-события, инициированные внутри фрейма
-- `.click()`, `.fill()` и другие команды во фрейм не работают
+If content is inside a cross-origin `<iframe>` — Playwright cannot:
+- read/modify DOM inside the frame (same-origin restriction)
+- listen for download events initiated inside the frame
+- `.click()`, `.fill()` and other commands on frame elements
 
-**Признак:** snapshot показывает `<iframe>`, но внутри пусто.
+**Clue:** snapshot shows `<iframe>` but nothing inside.
 
-**Стратегии обхода:**
+**Workarounds:**
 
-**A. Если известен конечный URL файла** — открой напрямую:
+**A. If you know the final file URL** — open directly:
 ```bash
 playwright-cli -s=browser tab-new "https://example.com/file.pdf"
 ```
 
-**B. Если URL формируется через API** — мониторь сетевые запросы:
+**B. If the URL comes from an API** — monitor network requests:
 ```bash
 playwright-cli -s=browser run-code "async (page) => {
   const urls = [];
@@ -428,9 +425,9 @@ playwright-cli -s=browser run-code "async (page) => {
 }"
 ```
 
-**C. Попросить пользователя** скопировать ссылку на файл из iframe — получишь URL вручную.
+**C. Ask the user** to copy the file URL from the iframe — get the URL manually.
 
-**D. Если iframe same-origin** (редко) — используй `frameLocator`:
+**D. If iframe is same-origin** (rare) — use `frameLocator`:
 ```bash
 playwright-cli -s=browser run-code "async (page) => {
   const frame = page.frameLocator('iframe');
@@ -440,38 +437,38 @@ playwright-cli -s=browser run-code "async (page) => {
 
 ---
 
-## Связь с другими скиллами
+## Related skills
 
-| Ситуация | Какой скилл | Почему |
+| Use case | Skill | Reason |
 |---|---|---|
-| «Исследуй тему X» | `web-search` | Параллельные сабагенты, синтез, цитирование |
-| «Скрапни URL / найди статью» | `human-search` | Каскад из 5 методов, авточтение |
-| «Открой сайт / покажи / заполни форму» | **browser-handler** | Ты видишь окно, решаешь каптчи сам |
-| «Сконвертируй / отредактируй файл» | `document-handler` | Routing table для всех форматов |
+| "Research topic X" | `web-search` | Parallel subagents, synthesis, citations |
+| "Scrape this URL / find article" | `human-search` | 5-tier cascade, auto-repair |
+| "Open a site / show / fill a form" | **browser-handler** | User sees window, solves captchas |
+| "Convert / edit a file" | `document-handler` | Routing table for all formats |
 
 ---
 
-## Безопасность (НИКАКИХ секретов)
+## Security (NO secrets)
 
-**Категорически нельзя:**
+**Strictly forbidden:**
 
-1. **Показывать пользователю** его email, username, пароли, куки, токены — в тексте ответа, в eval, в логах
-2. **Хардкодить** пути с именем пользователя. Используй `$HOME/.config/google-chrome` — никогда `/home/username/.config/...`
-3. **Выводить** содержимое `cookie-list` или `localstorage-get` в ответ пользователю — только если он сам явно попросит
-4. **Сохранять** скриншоты с видимыми credentials. Если на странице пароль/токен — обрежь скриншот или не показывай
+1. **Show** the user's email, username, passwords, cookies, tokens — in replies, eval output, or logs
+2. **Hardcode** paths with the user's name. Use `$HOME/.config/google-chrome` — never `/home/username/.config/...`
+3. **Output** `cookie-list` or `localstorage-get` contents to the user — unless they explicitly ask
+4. **Keep** screenshots with visible credentials. If the page shows a password/token — crop the screenshot or don't show it
 
-**Правило:** всё что может идентифицировать пользователя (email, логин, пути с именем) — не должно появляться в ответах агента.
+**Rule:** anything that could identify the user (email, login, paths with names) must not appear in agent replies.
 
 ---
 
-## Важно
+## Summary
 
-- **СНАЧАЛА спроси — потом делай.** Никогда не открывай браузер без согласования с пользователем.
-- **НЕ ЗАКРЫВАЙ браузер.** Ни между командами, ни между ответами. Сессия `-s=browser` живёт, пока пользователь не скажет «хватит».
-- **Для SPA пробуй hover в первую очередь** — почти все подменю открываются по наведению. Если меню не появляется через `click()`, пробуй `hover`. Крайний случай — попросить пользователя кликнуть самому.
-- **Скачиваемые файлы** подхватывай через `download` event в `run-code`. Прямой click на ссылку в SPA часто инициирует download неявно.
-- **Проверяй сессию** перед открытием новой: `playwright-cli -s=browser tab-list`. Если жива — используй.
-- **`--headed` обязателен** если пользователь должен видеть окно. Без него Chrome headless — окна не будет.
-- **Не игнорируй** каптчи и блокировки — покажи скриншот, попроси решить в окне, жди.
-- **Путь к профилю** — не хардкодь. Используй `$HOME/.config/google-chrome` (полный профиль) или `$HOME/.config/google-chrome/Default` (если Chrome занят).
-- **Chrome занят** — предложи варианты: закрыть Chrome / открыть Default / remote debugging.
+- **ASK FIRST — then act.** Never open a browser without user consent.
+- **DO NOT close the browser.** Not between commands, not between replies. The `-s=browser` session lives until the user says "enough".
+- **Check session** before opening a new one: `playwright-cli -s=browser tab-list`. If alive, reuse.
+- **`--headed` is mandatory** if the user should see the window. Without it, Chrome runs headless — no window.
+- **For SPA, try hover first** — most submenus open on hover. If `click()` doesn't trigger the menu, try `hover`. Last resort: ask user to click.
+- **Downloaded files** — catch via `download` event in `run-code`. A direct click on a link in an SPA often triggers a download implicitly.
+- **Don't ignore** captchas and blocks — show a screenshot, ask the user to solve it in the window, wait.
+- **Profile path** — not hardcoded. Use `$HOME/.config/google-chrome` (full profile) or `$HOME/.config/google-chrome/Default` (if Chrome is busy).
+- **Chrome busy** — offer options: close Chrome / open Default / remote debugging.
